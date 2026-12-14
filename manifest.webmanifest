@@ -1,0 +1,18 @@
+{
+  "name": "PlantVsZombie IKyas",
+  "short_name": "PVZ IKyas",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#09150e",
+  "theme_color": "#09150e",
+  "description": "PlantVsZombie IKyas - bisa dimainkan offline",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -4,6 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>PlantVsZombieIKyasVersion vs Zombie Mini & Hantu</title>
+    <meta name="theme-color" content="#09150e">
+    <meta name="application-name" content="PVZ IKyas">
+    <link rel="manifest" href="./manifest.webmanifest">
+    <link rel="icon" href="./icon.svg" type="image/svg+xml">
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
     <style>
@@ -131,6 +135,26 @@
         #almanac-ghosts { min-height: 0; }
         #wave-banner-text { background: rgba(15,23,42,.38) !important; border: 1px solid rgba(251,113,133,.42) !important; backdrop-filter: blur(2px); padding: .28rem .7rem !important; border-radius: .7rem !important; font-size: clamp(.72rem,2.3vw,1.35rem) !important; box-shadow: 0 2px 8px rgba(0,0,0,.25) !important; }
         .floating-notification, .toast-notification { background: rgba(15,23,42,.32) !important; backdrop-filter: blur(2px); transform: scale(.82); transform-origin: center; }
+
+        /* Panel pemberitahuan update mengambang */
+        #pvz-update-panel {
+            position: fixed; z-index: 9999; right: 16px; bottom: 16px; width: min(360px, calc(100vw - 24px));
+            padding: 14px; border: 1px solid rgba(250,204,21,.55); border-radius: 16px;
+            color: #f8fafc; background: linear-gradient(145deg, rgba(10,28,19,.97), rgba(30,24,12,.97));
+            box-shadow: 0 18px 48px rgba(0,0,0,.48); backdrop-filter: blur(12px);
+            font-family: 'Plus Jakarta Sans', sans-serif; opacity: 0; visibility: hidden;
+            transform: translateY(14px) scale(.98); transition: opacity .22s ease, transform .22s ease, visibility .22s;
+        }
+        #pvz-update-panel.show { opacity: 1; visibility: visible; transform: translateY(0) scale(1); }
+        #pvz-update-head { display:flex; align-items:center; gap:8px; font-size:14px; }
+        #pvz-update-close { margin-left:8px; width:28px; height:28px; border-radius:8px; color:#cbd5e1; background:rgba(255,255,255,.09); font-size:20px; line-height:1; }
+        #pvz-update-message { margin:10px 0 12px; color:#e2e8f0; font-size:12px; line-height:1.55; overflow-wrap:anywhere; }
+        .pvz-update-actions { display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap; }
+        .pvz-update-actions button { border-radius:9px; padding:9px 12px; font-size:12px; font-weight:800; color:#fff; background:#166534; border:1px solid rgba(134,239,172,.35); }
+        .pvz-update-actions button#pvz-update-check { background:#854d0e; border-color:rgba(250,204,21,.45); }
+        .pvz-update-actions button:disabled { opacity:.6; cursor:wait; }
+        @media (max-width: 520px) { #pvz-update-panel { right:12px; bottom:12px; } }
+
 </style>
 </head>
 <body class="w-screen h-screen flex flex-col bg-[#0b1a10]">
@@ -4429,5 +4453,104 @@
             try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (e) {}
         });
     </script>
+
+<script>
+(() => {
+  // Samakan dengan version.json dan versi cache di sw.js setiap kali menerbitkan rilis.
+  const APP_VERSION = '1.0.1';
+  const panel = document.createElement('section');
+  panel.id = 'pvz-update-panel';
+  panel.setAttribute('role', 'status');
+  panel.setAttribute('aria-live', 'polite');
+  panel.innerHTML = `
+    <div id="pvz-update-head"><span>🌱</span><strong>PVZ IKyas</strong><span id="pvz-update-state" style="margin-left:auto;color:#86efac">Memeriksa...</span><button id="pvz-update-close" aria-label="Tutup">×</button></div>
+    <div id="pvz-update-message">Sedang memeriksa pembaruan game...</div>
+    <div class="pvz-update-actions"><button id="pvz-update-install" style="display:none">Pasang update</button><button id="pvz-update-check">Cek update</button></div>`;
+  document.addEventListener('DOMContentLoaded', () => {
+    document.body.appendChild(panel);
+    const msg = panel.querySelector('#pvz-update-message');
+    const state = panel.querySelector('#pvz-update-state');
+    const installBtn = panel.querySelector('#pvz-update-install');
+    const checkBtn = panel.querySelector('#pvz-update-check');
+    const closeBtn = panel.querySelector('#pvz-update-close');
+    let registration = null;
+    let dismissed = false;
+    const show = () => { if (!dismissed) panel.classList.add('show'); };
+    const setUpdateReady = () => {
+      state.textContent = 'Update siap'; state.style.color = '#fde68a';
+      msg.textContent = 'Pembaruan baru sudah diunduh dan siap dipasang. Progres permainan yang tersimpan tidak sengaja dihapus oleh proses update.';
+      installBtn.style.display = 'inline-block'; show();
+    };
+    const checkVersion = async () => {
+      if (!navigator.onLine) {
+        state.textContent = 'Mode offline'; state.style.color = '#fca5a5';
+        msg.textContent = `Tidak ada koneksi internet. Game tetap bisa dimainkan offline. Versi tersimpan: ${APP_VERSION}. Sambungkan internet lalu tekan “Cek update” untuk memeriksa versi terbaru.`;
+        show(); return;
+      }
+      state.textContent = 'Memeriksa...'; state.style.color = '#fde68a';
+      msg.textContent = 'Menghubungi server untuk memeriksa versi terbaru...'; show();
+      try {
+        const res = await fetch('./version.json?check=' + Date.now(), {cache:'no-store'});
+        if (!res.ok) throw new Error('version.json tidak ditemukan');
+        const data = await res.json();
+        if (data.version && data.version !== APP_VERSION) {
+          state.textContent = 'Update tersedia'; state.style.color = '#fde68a';
+          msg.textContent = `Versi terbaru ${data.version} tersedia. ${data.changelog || 'Ada pembaruan game.'} Browser sedang menyiapkan file update.`;
+          show();
+          if (registration) await registration.update().catch(() => {});
+          if (registration && registration.waiting) setUpdateReady();
+        } else {
+          state.textContent = 'Versi terbaru'; state.style.color = '#86efac';
+          msg.textContent = `Game kamu sudah versi terbaru (${APP_VERSION}). Tidak perlu update. Game juga tetap bisa dimainkan offline.`;
+          installBtn.style.display = 'none'; show();
+        }
+      } catch (e) {
+        state.textContent = 'Belum dapat diperiksa'; state.style.color = '#fca5a5';
+        msg.textContent = 'Tidak berhasil menghubungi server update. Game tetap bisa dimainkan dengan file yang tersimpan. Coba cek lagi saat internet stabil.';
+        show();
+      }
+    };
+    const watchRegistration = reg => {
+      registration = reg;
+      if (reg.waiting && navigator.serviceWorker.controller) setUpdateReady();
+      reg.addEventListener('updatefound', () => {
+        const worker = reg.installing;
+        if (!worker) return;
+        worker.addEventListener('statechange', () => {
+          if (worker.state === 'installed' && navigator.serviceWorker.controller) setUpdateReady();
+        });
+      });
+    };
+    installBtn.addEventListener('click', () => {
+      if (registration && registration.waiting) registration.waiting.postMessage({type:'SKIP_WAITING'});
+      else { msg.textContent = 'File update sedang disiapkan. Tekan Cek update lagi sebentar.'; }
+    });
+    checkBtn.addEventListener('click', async () => {
+      dismissed = false; checkBtn.disabled = true; checkBtn.textContent = 'Memeriksa...';
+      if (registration && navigator.onLine) await registration.update().catch(() => {});
+      await checkVersion();
+      checkBtn.disabled = false; checkBtn.textContent = 'Cek update';
+      if (registration && registration.waiting) setUpdateReady();
+    });
+    closeBtn.addEventListener('click', () => { dismissed = true; panel.classList.remove('show'); });
+    window.addEventListener('online', () => { dismissed = false; checkVersion(); if (registration) registration.update().catch(() => {}); });
+    window.addEventListener('offline', () => {
+      state.textContent = 'Mode offline'; state.style.color = '#fca5a5';
+      msg.textContent = `Game tetap bisa dimainkan offline. Versi tersimpan: ${APP_VERSION}.`;
+      show();
+    });
+    if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+      navigator.serviceWorker.register('./sw.js', {updateViaCache:'none'})
+        .then(reg => { watchRegistration(reg); checkVersion(); })
+        .catch(() => { state.textContent = 'Offline belum disiapkan'; msg.textContent = 'Mode offline belum aktif. Pastikan game dibuka melalui alamat GitHub Pages dan muat ulang saat online.'; show(); });
+      navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
+      setInterval(() => { if (navigator.onLine && registration) registration.update().catch(() => {}); }, 5 * 60 * 1000);
+    } else {
+      state.textContent = 'Perlu HTTPS'; msg.textContent = 'Untuk update online dan penyimpanan offline, buka game melalui alamat GitHub Pages.'; show();
+    }
+  });
+})();
+</script>
+
 </body>
 </html>
